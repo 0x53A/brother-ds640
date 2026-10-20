@@ -1,0 +1,38 @@
+[package]
+name = "brother-ds640"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "Userspace USB driver for the Brother DS-640 mobile document scanner (unofficial, libusb)"
+license = "MIT OR Apache-2.0"
+authors = ["Edu Garcia"]
+readme = "README.md"
+repository = "http://192.168.0.100:3000/edu/brother-ds640"
+keywords = ["scanner", "brother", "ds-640", "usb", "driver"]
+categories = ["hardware-support", "multimedia::images"]
+exclude = ["/.gitignore"]
+
+[features]
+default = ["repair"]
+# Fix the truncated JPEGs the scanner produces (decodes the image).
+repair = ["dep:image"]
+# Build libusb from source (handy for cross-compiling, e.g. to a Raspberry Pi).
+vendored = ["rusb/vendored"]
+
+[dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"], optional = true }
+log = "0.4"
+rusb = "0.9"
+thiserror = "2"
+
+[dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg"] }
+
+[[example]]
+name = "scan"
+
+[[example]]
+name = "list"
+
+[[example]]
+name = "sensor"

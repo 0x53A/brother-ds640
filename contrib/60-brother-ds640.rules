@@ -1,0 +1,11 @@
+# Brother DS-640 mobile scanner (04f9:0468), for the brother-ds640 crate.
+#
+# Lets the logged-in desktop user (uaccess) and members of the `scanner`
+# group open the device without root, and keeps USB autosuspend from
+# putting it to sleep between paper-sensor polls.
+#
+# Install:  sudo cp 60-brother-ds640.rules /etc/udev/rules.d/
+#           sudo udevadm control --reload-rules && sudo udevadm trigger
+# then unplug and replug the scanner.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="04f9", ATTR{idProduct}=="0468", \
+  MODE="0660", GROUP="scanner", TAG+="uaccess", TEST=="power/control", ATTR{power/control}="on"
