@@ -30,7 +30,7 @@
 //! | Item | |
 //! |---|---|
 //! | [`Scanner`], [`list_devices`] | opening the device, paper sensor, scanning |
-//! | [`ScanSettings`], [`LongPaper`] | scan parameters |
+//! | [`ScanSettings`], [`LongPaper`], [`FixedArea`] | scan parameters |
 //! | [`Page`] | a scanned page (JPEG) and its repair |
 //! | [`protocol`] | the wire protocol without I/O (commands, stream framing) |
 //! | [`jpeg`] | JPEG frame-header helpers |
@@ -52,4 +52,4 @@ pub mod repair;
 pub use device::{DeviceInfo, Scanner, Timeouts, list_devices};
 pub use error::{Error, Result};
 pub use page::Page;
-pub use protocol::{LongPaper, ScanSettings};
+pub use protocol::{FixedArea, LongPaper, ScanSettings};

@@ -114,6 +114,27 @@ Brother documents long paper as ≤ 300 DPI and simplex only;
 simply ends where the paper ends. The JPEG header always declares the fixed
 length; see [Truncated JPEGs](#observed-output-truncated-jpegs).
 
+## Fixed area (above 300 DPI)
+
+Automatic size (`AREA=ATDSKW`) accepts only 100, 150, 200 and 300 DPI: the
+`SSP` acknowledgement rejects anything else (probed). With `AREA=NORMAL` the
+scanner also accepts 400 and 600 DPI. `FixedArea` sends the long-paper
+frames with `LONG=OFF` and an area of at most 14 in
+(`ScanSettings::new().resolution(600).fixed_area(FixedArea::MAX)`):
+
+```
+SSP: … RESO=600,600 … AREA=NORMAL … LONG=OFF …
+XSC: RESO=600,600  AREA=0,0,5100,8400  MODE=NORMAL      (215.9 mm × 355.6 mm)
+```
+
+This combination was not captured from Brother's driver; it was probed and
+verified with paper at 600 DPI. There is no hardware deskew and the page is
+the full feeder width, so the caller crops. As in long-paper mode, the JPEG
+header declares the full area length.
+
+Probed with `SSP` only: colour and greyscale accept only `COMP=JPEG`;
+`JSF=444` is acknowledged but the output stays 4:2:0.
+
 ## Paper feeding
 
 The paper sensor sits on the **left** of the feed slot. Documents must be

@@ -70,13 +70,36 @@ impl LongPaper {
     }
 }
 
+/// A fixed page area within the normal length limit (14 in), without
+/// automatic size detection and hardware deskew. Unlike the automatic mode
+/// the scanner accepts resolutions above 300 DPI here (400, 600); the
+/// caller crops and deskews. Shorter documents end where the paper ends.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct FixedArea {
+    /// Width of the scanned area, from the left edge of the feed path.
+    pub width_mm: f32,
+    /// Longest document accepted (≤ 355.6 mm).
+    pub max_length_mm: f32,
+}
+
+impl FixedArea {
+    /// Full feeder width (215.9 mm), 14 in (355.6 mm) long.
+    pub const MAX: FixedArea = FixedArea { width_mm: 215.9, max_length_mm: 355.6 };
+
+    /// `(width, length)` in pixels at `dpi`.
+    pub fn pixels(&self, dpi: u32) -> (u32, u32) {
+        let px = |mm: f32| (mm / 25.4 * dpi as f32).round() as u32;
+        (px(self.width_mm), px(self.max_length_mm))
+    }
+}
+
 /// Scan parameters. Everything not exposed here is fixed to the values
 /// captured from Brother's own driver: 24-bit colour JPEG (4:2:0), simplex,
 /// from the feeder.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct ScanSettings {
-    /// Resolution in DPI on both axes. Only 300 has been verified on a
-    /// device; long paper requires ≤ 300.
+    /// Resolution in DPI on both axes. Automatic size accepts 100, 150, 200
+    /// and 300; 400 and 600 need [`FixedArea`]. Long paper requires ≤ 300.
     pub resolution_dpi: u32,
     /// Brightness 0-100 (50 = neutral).
     pub brightness: u8,
@@ -85,11 +108,14 @@ pub struct ScanSettings {
     /// `None`: automatic page size with hardware deskew, up to 14 in
     /// (355.6 mm). `Some`: long-paper mode, no hardware deskew.
     pub long_paper: Option<LongPaper>,
+    /// `Some`: fixed area, no automatic size or deskew (allows > 300 DPI).
+    /// Ignored when `long_paper` is set.
+    pub fixed_area: Option<FixedArea>,
 }
 
 impl Default for ScanSettings {
     fn default() -> Self {
-        Self { resolution_dpi: 300, brightness: 50, contrast: 50, long_paper: None }
+        Self { resolution_dpi: 300, brightness: 50, contrast: 50, long_paper: None, fixed_area: None }
     }
 }
 
@@ -119,6 +145,21 @@ impl ScanSettings {
         self.long_paper = Some(area);
         self
     }
+
+    /// Enables fixed-area mode (no auto size/deskew; up to 600 DPI).
+    pub fn fixed_area(mut self, area: FixedArea) -> Self {
+        self.fixed_area = Some(area);
+        self
+    }
+
+    /// The explicit scan area in pixels, if not in automatic mode.
+    fn area_pixels(&self) -> Option<(u32, u32)> {
+        match (self.long_paper, self.fixed_area) {
+            (Some(lp), _) => Some(lp.pixels(self.resolution_dpi)),
+            (None, Some(fa)) => Some(fa.pixels(self.resolution_dpi)),
+            (None, None) => None,
+        }
+    }
 }
 
 /// `SSP` (set scan parameters).
@@ -126,13 +167,16 @@ impl ScanSettings {
 /// * Automatic size: `AREA=ATDSKW` (auto size + hardware deskew), `LONG=OFF`.
 /// * Long paper: `AREA=NORMAL` (explicit area, given in `XSC`), `LONG=ON`,
 ///   as Brother's driver does (it also disables auto deskew then).
+/// * Fixed area: `AREA=NORMAL`, `LONG=OFF` (not captured from Brother's
+///   driver; probed: the scanner accepts it, also at 400/600 DPI).
 pub fn set_scan_parameters_command(settings: &ScanSettings) -> Vec<u8> {
     let reso = format!("{0},{0}", settings.resolution_dpi);
     let brit = settings.brightness.to_string();
     let cont = settings.contrast.to_string();
-    let (area, long) = match settings.long_paper {
-        None => ("ATDSKW", "OFF"),
-        Some(_) => ("NORMAL", "ON"),
+    let (area, long) = match (settings.long_paper, settings.fixed_area) {
+        (Some(_), _) => ("NORMAL", "ON"),
+        (None, Some(_)) => ("NORMAL", "OFF"),
+        (None, None) => ("ATDSKW", "OFF"),
     };
     encode_command(
         "SSP",
@@ -175,16 +219,13 @@ pub fn is_ssp_ack(reply: &[u8]) -> bool {
     reply.starts_with(b"\x00SSP")
 }
 
-/// `XSC` (execute scan): starts feeding. In long-paper mode the area is
-/// explicit: `AREA=left,top,right,bottom` in pixels.
+/// `XSC` (execute scan): starts feeding. In long-paper and fixed-area mode
+/// the area is explicit: `AREA=left,top,right,bottom` in pixels.
 pub fn execute_scan_command(settings: &ScanSettings) -> Vec<u8> {
     let reso = format!("{0},{0}", settings.resolution_dpi);
-    let area = match settings.long_paper {
+    let area = match settings.area_pixels() {
         None => "ATDSKW".to_owned(),
-        Some(lp) => {
-            let (w, h) = lp.pixels(settings.resolution_dpi);
-            format!("0,0,{w},{h}")
-        }
+        Some((w, h)) => format!("0,0,{w},{h}"),
     };
     encode_command("XSC", &[("RESO", &reso), ("AREA", &area), ("MODE", "NORMAL")])
 }
@@ -376,6 +417,18 @@ RMBP=OFF\nRMMR=OFF\nGMMA=OFF\nTONE=ON\nQTFD=OFF\nATCN=OFF\nATCRP=OFF\nUSER=\n\x8
         assert_eq!(
             execute_scan_command(&settings),
             b"\x1bXSC\nRESO=300,300\nAREA=0,0,2550,21600\nMODE=NORMAL\n\x80"
+        );
+    }
+
+    #[test]
+    fn fixed_area_commands() {
+        let settings = ScanSettings::new().resolution(600).fixed_area(FixedArea::MAX);
+        let ssp = String::from_utf8_lossy(&set_scan_parameters_command(&settings)).into_owned();
+        let auto = String::from_utf8_lossy(CAPTURED_SSP).into_owned();
+        assert_eq!(ssp.replace("AREA=NORMAL", "AREA=ATDSKW").replace("RESO=600,600", "RESO=300,300"), auto);
+        assert_eq!(
+            execute_scan_command(&settings),
+            b"\x1bXSC\nRESO=600,600\nAREA=0,0,5100,8400\nMODE=NORMAL\n\x80"
         );
     }
 

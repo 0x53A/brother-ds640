@@ -103,8 +103,10 @@ Then unplug and replug the scanner.
 - **`Error::NoFeed`** means the sensor saw paper but the motor didn't take
   it, usually because the sheet wasn't pushed in far enough. Your app can
   retry. `Error::is_disconnect()` tells you when the device went away.
-- **Verified modes.** Only 300 DPI colour simplex has been tested on a
-  device. Other resolutions are sent as-is and may or may not work.
+- **Verified modes.** Colour simplex at 300 DPI (automatic size) and 600 DPI
+  (`FixedArea`) have been tested on a device. Automatic size accepts only
+  100/150/200/300 DPI; 400 and 600 need `FixedArea` (no hardware deskew, the
+  caller crops). Other combinations are sent as-is.
 
 ## Cargo features
 

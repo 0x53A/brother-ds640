@@ -4,6 +4,15 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project
 adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+
+- `FixedArea` / `ScanSettings::fixed_area`: fixed scan area within 14 in
+  (`AREA=NORMAL`, `LONG=OFF`, explicit `XSC` area), without automatic size
+  and deskew. Needed for resolutions above 300 DPI, which automatic mode
+  rejects. Verified on a device at 600 DPI.
+
 ## [0.1.0] - 2026-10-20
 
 First release, extracted from the driver of the KOUBA receipt scanner.
